@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La Biblioteca de Catalyst</title>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700;800&family=Lexend:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#23263f;--card:#333652;--card2:#2a2d49;--ink:#f6f3ea;--mute:#b8bcd8;--gold:#ebc52f;--line:#4b5079;--ok:#7bd6a0;--bad:#f58a9b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15.5px/1.5 Lexend,system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:url(assets/fondo.jpg) center/cover;opacity:.06;filter:invert(1)}
+#app{max-width:760px;margin:0 auto;padding:10px 16px 40px;min-height:100%}
+h1,h2,h3{font-family:Alegreya,Georgia,serif;margin:.2em 0 .3em;line-height:1.1}h1{font-size:2rem}h2{font-size:1.5rem}h3{font-size:1.15rem}
+header{display:flex;align-items:center;gap:10px;padding:6px 0 12px;flex-wrap:wrap}header img{width:42px;height:42px;border-radius:50%}
+header b{font:700 1.15rem Alegreya,serif;flex:1;min-width:150px}header span{font-size:.8rem;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:0 0 12px}
+.btn{font:600 .92rem Lexend,sans-serif;background:var(--gold);color:#262944;border:0;border-radius:10px;padding:10px 14px;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);border:1.5px solid var(--gold)}.btn.s{padding:6px 10px;font-size:.78rem}.btn.r{border-color:var(--bad);color:var(--bad)}
+.full{display:block;width:100%;margin-top:10px}
+input,select{width:100%;font:400 .95rem Lexend,sans-serif;padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card2);color:var(--ink);margin:4px 0 8px}
+label{font-weight:500;font-size:.82rem;color:var(--mute)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.mute{color:var(--mute);font-size:.85rem;margin:0}.err{color:var(--bad);font-size:.88rem;margin:4px 0}
+.tabs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
+.acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}.acts .card{margin:0;display:flex;flex-direction:column;gap:6px}
+.tag{display:inline-block;font-size:.7rem;border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--mute)}.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.no{color:var(--bad);border-color:var(--bad)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:.8rem}th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:middle}.sc{overflow-x:auto}
+#fr{width:100%;height:calc(100dvh - 120px);border:0;border-radius:12px;background:#fff}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,40px);background:var(--gold);color:#262944;font-weight:600;padding:10px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none}#toast.on{opacity:1;transform:translate(-50%,0)}
+.login{max-width:380px;margin:6vh auto 0;text-align:center}.login img.lg{width:110px;height:110px;border-radius:50%;border:3px solid var(--gold)}.login .card{text-align:left}
+</style></head><body><div id="app"></div><div id="toast"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const sb=supabase.createClient(CFG.url,CFG.key),D="@biblioteca-catalyst.com",$=document.getElementById("app");
+let me=null,view="lib",tab="est",cur=null,acts=[],mine=[],users=[],all=[],msg="";
+const esc=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+const val=id=>document.getElementById(id)?.value??"",fmt=d=>new Date(d).toLocaleString("es-CO",{dateStyle:"short",timeStyle:"short"});
+const toast=t=>{const e=document.getElementById("toast");e.textContent=t;e.className="on";setTimeout(()=>e.className="",2800)};
+async function fn(body){const{data,error}=await sb.functions.invoke("admin-users",{body});if(error){let m="Error";try{m=(await error.context.json()).error}catch(e){}toast(m);return false}if(data?.error){toast(data.error);return false}return true}
+async function loadMe(){const{data:{user}}=await sb.auth.getUser();if(!user){me=null;return}const{data}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();
+ if(!data||!data.active){await sb.auth.signOut();me=null;msg="Tu acceso no está habilitado. Contacta a tu profe.";return}me=data}
+async function loadLib(){const[a,r]=await Promise.all([sb.from("activities").select("*").order("created_at"),sb.from("results").select("activity_id,score,max_score,created_at").eq("user_id",me.id)]);acts=a.data||[];mine=r.data||[]}
+async function loadAdmin(){if(tab==="est")users=(await sb.from("profiles").select("*").order("created_at")).data||[];
+ if(tab==="act")acts=(await sb.from("activities").select("*").order("created_at")).data||[];
+ if(tab==="res")all=(await sb.from("results").select("score,max_score,created_at,detail,profiles(full_name,course,username),activities(title)").order("created_at",{ascending:false}).limit(2000)).data||[]}
+const hdr=()=>`<header><img src="assets/logo.png" alt=""><b>La Biblioteca de Catalyst</b><span>${esc(me.full_name)}${me.course?" · "+me.course:""}</span>${me.role==="admin"?`<button class="btn alt s" data-a="${view==="admin"?"lib":"admin"}">${view==="admin"?"Biblioteca":"Administrar"}</button>`:""}<button class="btn alt s" data-a="out">Salir</button></header>`;
+const loginV=()=>`<div class="login"><img class="lg" src="assets/logo.png" alt="Catalyst Education"><h1>La Biblioteca de Catalyst</h1><p class="mute">Lectura Crítica · Calendario premium</p><div class="card" style="margin-top:14px"><label for="u">Usuario</label><input id="u" autocomplete="username" autocapitalize="none"><label for="p">Contraseña</label><input id="p" type="password" autocomplete="current-password">${msg?`<p class="err">${esc(msg)}</p>`:""}<button class="btn full" data-a="login">Entrar</button></div></div>`;
+function libV(){const best=id=>{const r=mine.filter(x=>x.activity_id===id);if(!r.length)return null;return r.reduce((a,x)=>(x.score/(x.max_score||1))>(a.score/(a.max_score||1))?x:a)};
+return hdr()+`<h2>Actividades</h2>${acts.length?`<div class="acts">${acts.map(a=>{const b=best(a.id);return `<div class="card"><h3>${esc(a.title)}</h3><p class="mute">${esc(a.description||"")}</p><div class="row">${b?`<span class="tag ok">Mejor: ${b.score}/${b.max_score}</span><span class="tag">${mine.filter(x=>x.activity_id===a.id).length} intento(s)</span>`:'<span class="tag">Sin intentar</span>'}${a.published?"":'<span class="tag no">Borrador</span>'}</div><button class="btn full" data-a="open" data-id="${a.id}">Abrir</button></div>`}).join("")}</div>`:'<p class="mute">Aún no hay actividades disponibles.</p>'}`}
+const actV=()=>hdr()+`<div class="row" style="margin-bottom:8px"><button class="btn alt s" data-a="lib">← Volver</button><b>${esc(cur.title)}</b></div><iframe id="fr" title="${esc(cur.title)}" sandbox="allow-scripts allow-forms allow-popups"></iframe>`;
+function adminV(){const T=(k,t)=>`<button class="btn ${tab===k?"":"alt"} s" data-a="tab" data-id="${k}">${t}</button>`;let b="";
+if(tab==="est")b=`<div class="card"><h3>Agregar estudiante</h3><label>Nombre completo</label><input id="n"><div class="row"><div style="flex:1;min-width:120px"><label>Usuario</label><input id="nu" autocapitalize="none"></div><div style="flex:1;min-width:120px"><label>Contraseña</label><input id="np"></div><div style="flex:1;min-width:90px"><label>Curso</label><select id="nc"><option>9°</option><option>10°</option><option selected>11°</option></select></div></div><button class="btn" data-a="addU">Crear</button></div>
+<div class="card sc"><table><tr><th>Nombre</th><th>Usuario</th><th>Curso</th><th>Estado</th><th></th></tr>${users.map(u=>`<tr><td>${esc(u.full_name)}${u.role==="admin"?" ⭐":""}</td><td>${esc(u.username)}</td><td>${u.course||""}</td><td><span class="tag ${u.active?"ok":"no"}">${u.active?"Activo":"Deshabilitado"}</span></td><td class="row">${u.id===me.id?"":`<button class="btn alt s" data-a="tgU" data-id="${u.id}">${u.active?"Deshabilitar":"Habilitar"}</button><button class="btn alt s" data-a="pwU" data-id="${u.id}">Clave</button><button class="btn alt s r" data-a="delU" data-id="${u.id}">Borrar</button>`}</td></tr>`).join("")}</table></div>`;
+if(tab==="act")b=`<div class="card"><h3>Subir actividad (archivo .html)</h3><label>Título</label><input id="at"><label>Descripción</label><input id="ad"><label>Archivo</label><input id="af" type="file" accept=".html,text/html"><button class="btn" data-a="addA">Subir y publicar</button></div>
+<div class="card sc"><table><tr><th>Título</th><th>Estado</th><th></th></tr>${acts.map(a=>`<tr><td>${esc(a.title)}</td><td><span class="tag ${a.published?"ok":"no"}">${a.published?"Publicada":"Borrador"}</span></td><td class="row"><button class="btn alt s" data-a="tgA" data-id="${a.id}">${a.published?"Ocultar":"Publicar"}</button><button class="btn alt s r" data-a="delA" data-id="${a.id}">Borrar</button></td></tr>`).join("")}</table></div>`;
+if(tab==="res")b=`<div class="row" style="margin-bottom:8px"><span class="mute">${all.length} resultado(s)</span><button class="btn s" data-a="csv">Descargar CSV</button></div><div class="card sc"><table><tr><th>Fecha</th><th>Estudiante</th><th>Curso</th><th>Actividad</th><th>Puntaje</th></tr>${all.map(r=>`<tr><td>${fmt(r.created_at)}</td><td>${esc(r.profiles?.full_name)}</td><td>${r.profiles?.course||""}</td><td>${esc(r.activities?.title)}</td><td>${r.score}/${r.max_score}</td></tr>`).join("")}</table></div>`;
+return hdr()+`<h2>Administración</h2><div class="tabs">${T("est","Estudiantes")}${T("act","Actividades")}${T("res","Resultados")}</div>${b}`}
+const render=()=>{$.innerHTML=!me?loginV():view==="act"?actV():view==="admin"?adminV():libV();if(view==="act"&&me)document.getElementById("fr").srcdoc=cur.html};
+async function go(v){view=v;if(v==="lib")await loadLib();if(v==="admin")await loadAdmin();render()}
+const A={
+async login(){msg="";const{error}=await sb.auth.signInWithPassword({email:val("u").trim().toLowerCase()+D,password:val("p")});if(error){msg="Usuario o contraseña incorrectos.";return render()}await loadMe();if(me)return go("lib");render()},
+async out(){await sb.auth.signOut();me=null;msg="";render()},
+lib(){return go("lib")},admin(){return go("admin")},async tab(k){tab=k;await loadAdmin();render()},
+async open(id){const a=acts.find(x=>x.id===id),{data,error}=await sb.storage.from("actividades").download(a.file_path);if(error)return toast("No se pudo abrir la actividad");cur={...a,html:await data.text()};view="act";render()},
+async addU(){if(await fn({action:"create",username:val("nu"),password:val("np"),full_name:val("n").trim(),course:val("nc")})){toast("Estudiante creado ✔");await A.tab("est")}},
+async tgU(id){const u=users.find(x=>x.id===id);if(await fn({action:"active",id,active:!u.active}))await A.tab("est")},
+async pwU(id){const p=prompt("Nueva contraseña (mínimo 6 caracteres):");if(p&&await fn({action:"password",id,password:p}))toast("Contraseña cambiada ✔")},
+async delU(id){const u=users.find(x=>x.id===id);if(confirm(`¿Borrar a ${u.full_name}? Se borrarán también sus resultados.`)&&await fn({action:"delete",id}))await A.tab("est")},
+async addA(){const f=document.getElementById("af").files[0],t=val("at").trim();if(!f||!t)return toast("Falta el título o el archivo");const path=crypto.randomUUID()+".html";
+ const{error}=await sb.storage.from("actividades").upload(path,f,{contentType:"text/html"});if(error)return toast("Error al subir: "+error.message);
+ const r=await sb.from("activities").insert({title:t,description:val("ad").trim(),file_path:path});if(r.error)return toast(r.error.message);toast("Actividad publicada ✔");await A.tab("act")},
+async tgA(id){const a=acts.find(x=>x.id===id);await sb.from("activities").update({published:!a.published}).eq("id",id);await A.tab("act")},
+async delA(id){const a=acts.find(x=>x.id===id);if(!confirm(`¿Borrar "${a.title}" y todos sus resultados?`))return;await sb.storage.from("actividades").remove([a.file_path]);await sb.from("activities").delete().eq("id",id);await A.tab("act")},
+csv(){const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"',L=[["fecha","estudiante","usuario","curso","actividad","puntaje","maximo","detalle"].join(",")];
+ all.forEach(r=>L.push([r.created_at,r.profiles?.full_name,r.profiles?.username,r.profiles?.course,r.activities?.title,r.score,r.max_score,JSON.stringify(r.detail||"")].map(q).join(",")));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+L.join("\n")],{type:"text/csv"}));a.download="resultados-biblioteca-catalyst.csv";a.click()}};
+$.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.id)});
+$.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="u"||e.target.id==="p"))A.login()});
+/* Puente con las actividades: las actividades se ejecutan en un iframe aislado y hablan con la plataforma por postMessage */
+addEventListener("message",async e=>{const f=document.getElementById("fr");if(!f||!me||e.source!==f.contentWindow)return;const m=e.data||{};
+ if(m.type==="catalyst:hello")f.contentWindow.postMessage({type:"catalyst:user",name:me.full_name,course:me.course,username:me.username},"*");
+ if(m.type==="catalyst:result"){const{error}=await sb.from("results").insert({user_id:me.id,activity_id:cur.id,score:+m.score||0,max_score:+m.max||0,detail:m.detail??null});toast(error?"No se pudo guardar el resultado":"Resultado guardado ✔");f.contentWindow.postMessage({type:"catalyst:saved",ok:!error},"*")}});
+(async()=>{await loadMe();if(me)await loadLib();render()})();
+</script></body></html>
